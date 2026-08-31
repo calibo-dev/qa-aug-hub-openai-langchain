@@ -3,243 +3,151 @@
 - This document is provided as a **starter template only**.
 - Customers must review, update, and validate this content to ensure it meets their **functional, security, compliance, and operational requirements** before deployment.
 
-# LangChain Python Template
+# LangChain Python Template for ak_country Querying
 
-A production-oriented LangChain template for **two-agent sequential orchestration** with FastAPI integration, stage-owned model selection, model fallback, and markdown report generation.
+This repository implements a **FastAPI-based LangChain workflow** that answers ak_country data questions by composing metadata discovery, SQL generation, query execution, and friendly response synthesis. The workflow is wired to the **QaCountryAgenticTool** and a Snowflake connection provided via the generated runtime tool. The `/ask` endpoint accepts a single `user_natural_language_query` and returns a `user_friendly_response`—no output files are persisted in this template.
 
 ![Python](https://img.shields.io/badge/Python-black?logo=python)
 ![FastAPI](https://img.shields.io/badge/FastAPI-black?logo=fastapi)
-![Uvicorn](https://img.shields.io/badge/Uvicorn-black?logo=uvicorn)
 ![LangChain](https://img.shields.io/badge/LangChain-black)
-![Docker](https://img.shields.io/badge/Docker-black?logo=docker)
-![Helm](https://img.shields.io/badge/Helm-black?logo=helm)
+![Snowflake](https://img.shields.io/badge/Snowflake-blue)
 
-## 1. Project Overview
+## 1. Project Structure and Flow
 
-Based on the available code, this project is a **Python multi-agent “research → report” service** built with **LangChain** and exposed via a **FastAPI** API. It orchestrates a sequential workflow (research agent → reporting agent) to generate a markdown report file (`report.md`) from a topic input.
-
-Primary stack:
-- **Python** application using a **src/**-layout package (`latest_ai_development`)
-- **LangChain** for agent orchestration, prompt construction, and model interaction
-- **FastAPI + Uvicorn** for HTTP endpoints (`/health`, `/ask`)
-- Optional integrations visible in code: **AWS Secrets Manager (boto3)**, **Azure Key Vault**, and LLM endpoints configured via environment variables.
-
-### Template Origin
-
-This project was initialized using **LangChain**.
-
-```bash
-langchain template new langgraph-agent-template
 ```
-
-## 2. Tech Stack
-
-### Detected Stack
-
-| Technology / Framework | Detected Version |
-| --- | --- |
-| Python | `>=3.11,<3.13` |
-| LangChain | `>=0.3.20` |
-| langchain-openai | `>=0.3.8` |
-| langchain-community | `>=0.3.19` |
-| langchain-ollama | `>=0.2.3` |
-| FastAPI | `>=0.115.8` |
-| Uvicorn | `>=0.34.0` |
-| boto3 | `>=1.37.0` |
-| azure-identity | `>=1.25.1` |
-| azure-keyvault-secrets | `>=4.10.0` |
-| Pydantic | `>=2.10.6` |
-| pydantic-settings | `>=2.7.1` |
-| PyYAML | `>=6.0.2` |
-| Hatchling (build backend) | Used |
-| Docker | Project-specific runtime/build configuration |
-| Helm Chart | `version: 0.1.0` (chart), `appVersion: "1.0"` |
-
-- **Primary orchestration framework:** `LangChain`
-- **Package configuration:** `pyproject.toml`
-- **Lockfile(s) found:** `uv.lock`
-- **Runtime version hint:** `requires-python = ">=3.11,<3.13"`
-
-## 3. Project Structure Explanation
-
-```bash
 ├── src/
 │   └── latest_ai_development/
 │       ├── config/
-│       │   ├── workflow.yaml          # Stage order and output behavior
-│       │   ├── stages.yaml            # Stage prompts plus primary/fallback model config
-│       │   ├── validators.py          # Startup configuration validation
-│       │   └── settings.py            # Runtime settings loader for env/config paths
-│       ├── agents/                    # Tool-calling agent builders
-│       ├── chains/                    # LCEL chain builders
-│       ├── prompts/                   # Prompt construction helpers
-│       ├── stages/                    # Stage classes and registry
-│       ├── tools/
-│       │   ├── __init__.py            # Tool exports
-│       │   └── custom_tool.py         # Example LangChain-compatible tool implementation
-│       ├── __init__.py                # Package exports and version metadata
-│       ├── workflow.py                # Main LangChain two-agent orchestration logic
-│       ├── main.py                    # FastAPI application and CLI entrypoints
-│       └── secrets_manager.py         # AWS Secrets Manager / Azure Key Vault integration
-├── knowledge/
-│   └── user_preference.txt            # Example user/context preference file
-├── output/
-│   └── report.md                      # Final generated markdown report
-├── helm_chart/                        # Kubernetes deployment templates
-│   ├── Chart.yaml                     # Helm chart metadata
-│   ├── values.yaml                    # Deployment configuration values
-│   └── templates/                     # Kubernetes manifests
-├── Dockerfile                         # Container build and runtime definition
-├── Jenkinsfile                        # Jenkins pipeline entrypoint
-├── Jenkinsfile.ci                     # CI pipeline definition
-├── Jenkinsfile.deploy                 # Deployment/testing pipeline definition
-├── pyproject.toml                     # Project metadata, dependencies, and script entrypoints
-├── uv.lock                            # Dependency lockfile
-├── .dockerignore                      # Docker ignore rules
-├── .gitignore                         # Git ignore rules
-├── AGENTS.md                          # Agent/orchestration documentation
-└── README.md                          # Project overview, setup, and usage guide
+│       │   ├── workflow.yaml          # Workflow stage order, tracing, and execution settings
+│       │   ├── stages.yaml            # Stage prompts, instructions, tool flags, and models
+│       │   ├── validators.py          # Configuration validation including tracing metadata
+│       │   └── settings.py            # Environment-based settings and runtime helpers
+│       ├── agents/                    # Agent builders for tool stages
+│       ├── chains/                    # LCEL chain builders for non-tool stages
+│       ├── prompts/                   # Prompt builders and helpers for each stage
+│       ├── stages/                    # Stage classes and central registry
+│       ├── tools/                     # Generated tool wrappers (Snowflake, QaCountryAgenticTool)
+│       ├── workflow.py                # Workflow controller and tracing integration
+│       └── main.py                    # FastAPI app, endpoints, and entrypoint helpers
+├── AGENTS.md                          # Workflow and stage documentation (mirrors README)
+├── README.md                          # Overview, workflow contract, tools, and API usage
+├── pyproject.toml                     # Python metadata and dependency declaration
+├── .env.example                       # Environment variable examples for the generated tools
+└── knowledge/                         # Sample knowledge assets referenced by prompts if configured
 ```
 
-Conventions used (based on the available code):
-- **src/ layout**: application code lives under `src/latest_ai_development/`.
-- **YAML-driven configuration**: stage prompts, stage order, and primary/fallback model settings are externalized into `config/*.yaml`.
-- **Generated artifacts**: `report.md` is the final markdown report produced by the two-agent orchestration.
+## 2. Workflow Overview: `ak_country_reference_workflow`
 
-## 4. Key Files and Configuration
+The workflow runs sequential stages that collaborate via a shared context dictionary. The final `/ask` response returns the `user_friendly_response` produced by the last stage. Outputs are **not saved to disk**—`execution.save_output` is `false` in `config/workflow.yaml`.
 
-- **`pyproject.toml`**  
-  Declares project metadata, Python version constraints, dependencies, and console entrypoints. Incorrect edits can break installation, dependency resolution, or runtime commands.
+| Stage Name | Purpose | Inputs | Outputs | Instruments |
+| --- | --- | --- | --- | --- |
+| metadata_retrieval_agent | Discover metadata (databases, schemas, tables, columns) visible to the configured Snowflake role for ak_country references. | `user_natural_language_query` | `ak_country_metadata` | `QaCountryAgenticTool` metadata discovery modes |
+| sql_generation_agent | Craft a validated SQL query that fulfills the user intent and adheres to governance guards. | `user_natural_language_query`, `ak_country_metadata` | `validated_sql_query` | Bedrock LLM (qwen.qwen3-coder-next primary, gpt-5.5-pro fallback) |
+| query_execution_agent | Execute the validated SQL against Snowflake and return the raw rows. | `validated_sql_query` | `query_results` | `QaCountryAgenticTool` SQL execution |
+| response_generation_agent | Produce a conversational summary referencing the executed results and original intent. | `query_results`, `user_natural_language_query` | `user_friendly_response` | Bedrock LLM (same models as the SQL generation stage) |
 
-- **`uv.lock`**  
-  Stores the locked dependency graph for reproducible environments. Changing or removing it can make dependency resolution inconsistent across environments.
+### Prompt and Model Highlights
 
-- **`src/latest_ai_development/main.py`**  
-  Defines the FastAPI app, health endpoint, `/ask` endpoint, and CLI entry functions (`run`, `train`, `replay`, `test`, `run_with_trigger`). Incorrect edits can break API routes, server startup, or command execution.
+- Every stage has curated system prompts, safety instructions, and structured output expectations defined in `config/stages.yaml`.
+- The SQL generation and response stages share Bedrock models with explicit temperature overrides for consistency.
+- Prompt helpers live under `src/latest_ai_development/prompts/prompt_builder.py`, which also centralizes system prompt composition and security rules.
 
-- **`src/latest_ai_development/workflow.py`**  
-  Implements the main LangChain two-agent sequential orchestration. Incorrect edits can break agent coordination, topic handoff, output saving, or markdown report generation.
+## 3. API Usage
 
-- **`src/latest_ai_development/prompts/prompt_builder.py`**
-  Defines prompt construction used by the researcher and reporting analyst stages. Incorrect edits can degrade output quality, break formatting expectations, or weaken stage/task alignment.
+Submit a query via FastAPI:
 
-- **`src/latest_ai_development/config/workflow.yaml`**
-  Defines workflow stage order and output persistence behavior.
+```http
+POST /ask
+Content-Type: application/json
 
-- **`src/latest_ai_development/config/stages.yaml`**
-  Defines stage prompts, instructions, tool flags, and mandatory `model.primary` plus optional `model.fallback` configuration for each stage.
-
-- **`src/latest_ai_development/config/settings.py`**  
-  Resolves runtime configuration from environment variables, including host/port, context path, output path, secret names, and config file locations.
-
-- **`src/latest_ai_development/llm/llm_factory.py`**
-  Builds LangChain chat models from each stage's `model.primary` or `model.fallback` section.
-
-- **`src/latest_ai_development/secrets_manager.py`**  
-  Provides secret resolution support for AWS Secrets Manager and Azure Key Vault. Incorrect edits can cause runtime authentication or configuration failures.
-
-- **`src/latest_ai_development/tools/custom_tool.py`**  
-  Provides a starter example for extending the system with LangChain-compatible tools. Incorrect edits can break tool argument validation or invocation behavior.
-
-- **`Dockerfile`**  
-  Defines the container build and runtime startup process. Incorrect edits can prevent the image from building or the application from starting correctly.
-
-- **`helm_chart/Chart.yaml`**  
-  Helm chart metadata. Incorrect values can break chart packaging or installation.
-
-- **`helm_chart/values.yaml`**  
-  Deployment configuration defaults. Incorrect changes can break environment-specific deployments.
-
-- **`helm_chart/templates/*`**  
-  Kubernetes manifests for deployment resources. Incorrect edits can prevent workloads, services, or ingress resources from being created correctly.
-
-- **`Jenkinsfile`**, **`Jenkinsfile.ci`**, **`Jenkinsfile.deploy`**  
-  CI/CD pipeline definitions. Incorrect edits can break build, validation, publishing, or deployment flows.
-
-- **`AGENTS.md`**  
-  Project documentation for the two-agent orchestration. Stale edits may mislead users or maintainers, though they do not directly change runtime behavior.
-
-
-If you want a slightly more detailed version, use this:
-
-```md
-## 5. Setup & Installation
-
-A typical local setup for this LangChain template looks like:
-
-### Prerequisites
-
-- Python in the supported range: `>=3.11,<3.13`
-- `uv` for dependency management
-- Stage model configuration in `src/latest_ai_development/config/stages.yaml`.
-- Secret configuration for the providers referenced by stage model sections:
-  - `OpenAI` with `OPENAI_API_KEY_SECRET`
-  - `AnthropicAI` with `ANTHROPICAI_API_KEY_SECRET`
-  - `GeminiAI` with `GEMINIAI_API_KEY_SECRET`
-  - `BEDROCKAI` with `BEDROCK_AI_API_KEY_SECRET`
-  - or `Ollama` with a reachable `OLLAMA_BASE_URL`
-
-### Secret Management
-
-- Set `OPENAI_API_KEY_SECRET` to resolve the OpenAI API key from the configured secret backend.
-- Set `ANTHROPICAI_API_KEY_SECRET` to resolve the Anthropic API key from the configured secret backend.
-- Set `GEMINIAI_API_KEY_SECRET` to resolve the Gemini API key from the configured secret backend.
-- Set `BEDROCK_AI_API_KEY_SECRET` to resolve the AWS Bedrock API key from the configured secret backend.
-- Set `CLOUD_PROVIDER=AWS` to retrieve secrets from AWS Secrets Manager.
-- Set `CLOUD_PROVIDER=AZURE` to retrieve secrets from Azure Key Vault.
-- When using AWS, configure `AWS_REGION` as needed.
-- When using Azure, configure `AZURE_KEY_VAULT_URL` and an Azure identity supported by `DefaultAzureCredential`.
-- Set `TRACING_BACKEND=LANGSMITH` to enable LangSmith tracing.
-- Set `LANGSMITH_API_KEY_SECRET` to resolve the LangSmith API key through the configured secret backend.
-- Leave `TRACING_BACKEND` unset, or set `TRACING_BACKEND=NONE`, to run without tracing.
-- Set `LOG_LEVEL=DEBUG` to increase runtime logging when you need stage-level detail.
-
-Each request/run also emits a `flow_run_id` in the API response so you can correlate a user request with the matching log lines.
-
-### Stage Model Fallback
-
-Every configured workflow stage must define `model.primary` in `stages.yaml`.
-`model.fallback` is optional; when present, the stage builder creates a fallback
-Runnable with the same prompt, parser, and tools as the primary path.
-
-```yaml
-research:
-  model:
-    primary:
-      provider: OpenAI
-      modelId: gpt-4.1-mini
-      generationDefaults:
-        temperature: 0.7
-        topP: 0.7
-        maxOutputTokens: 4000
-    fallback:
-      provider: OpenAI
-      modelId: gpt-4.1-nano
-      generationDefaults:
-        temperature: 0.7
+{
+  "user_natural_language_query": "List Alaska’s five largest trading partners for seafood exports."
+}
 ```
 
-### Install Dependencies
+The API returns:
+
+```json
+{
+  "user_friendly_response": "Based on the latest data..."
+}
+```
+
+Each request emits a `flow_run_id` in the application logs to correlate with LangSmith traces when tracing is enabled.
+
+## 4. Tooling
+
+### QaCountryAgenticTool (generated via `rdbms-snowflake` skill)
+
+<!-- BEGIN GENERATED TOOL: rdbms-snowflake:QACOUNTRYAGENTICTOOL -->
+## Snowflake RDBMS Tool Configuration: `QaCountryAgenticTool`
+
+This generated tool uses tool-specific Snowflake configuration with the prefix `QACOUNTRYAGENTICTOOL`.
+
+The generated tool applies non-secret values from `supported_tools[].configuration` directly
+as generated defaults. Runtime environment variables with the prefix `QACOUNTRYAGENTICTOOL` override
+those non-secret defaults when provided. The PAT secret reference is always supplied only by
+`QACOUNTRYAGENTICTOOL_PAT_SECRET`.
+
+Generated default keys present: `account, database, host, schema, user, warehouse`.
+
+Generated SQL execution is unrestricted by this tool. SQL is sent to Snowflake as provided,
+and Snowflake permissions determine what succeeds.
+
+```env
+QACOUNTRYAGENTICTOOL_ACCOUNT=
+QACOUNTRYAGENTICTOOL_USER=
+QACOUNTRYAGENTICTOOL_PAT_SECRET=
+QACOUNTRYAGENTICTOOL_WAREHOUSE=
+QACOUNTRYAGENTICTOOL_DATABASE=
+QACOUNTRYAGENTICTOOL_SCHEMA=
+QACOUNTRYAGENTICTOOL_HOST=
+```
+
+`QACOUNTRYAGENTICTOOL_PAT_SECRET` is required at runtime and must contain the SecretsManager secret
+name for this tool's Snowflake PAT. This value is intentionally not read from
+`supported_tools[].configuration`. Do not store PAT secret names, PAT values, passwords,
+tokens, private keys, or connection strings in source code or payloads.
+
+The generated tool can discover authorized Snowflake metadata at runtime when called without
+a query. Use metadata scopes such as `databases`, `schemas`, `tables`, and `columns` to
+inspect allowed objects, then call the same tool with the required SQL query.
+
+Static table schema is not required in the supported tool payload. The generated tool relies
+on Snowflake metadata visible to the configured user.
+<!-- END GENERATED TOOL: rdbms-snowflake:QACOUNTRYAGENTICTOOL -->
+
+## 5. Setup & Dependencies
 
 ```bash
 uv sync
-```
-**Start Server**
-```bash
 PYTHONPATH=src uv run python -m latest_ai_development.main
 ```
 
-## 6. Development Guidelines
+Dependencies include:
 
-- **Keep orchestration logic in `workflow.py`, not in `main.py`.** `main.py` should remain a lightweight API and CLI entry layer, while `workflow.py` should own stage coordination and output generation.
-- **Prefer YAML-driven changes for behavioral adjustments.** Stage prompts, stage behavior, and primary/fallback model config should be maintained in `src/latest_ai_development/config/*.yaml`. Reserve code changes for orchestration, integrations, and runtime behavior.
-- **Follow the `src/` layout consistently.** Imports and local execution rely on `PYTHONPATH=src`, and this convention should remain aligned across development, testing, and containerized execution.
-- **Handle generated artifacts carefully.** `report.md` is the final output produced by the reporting agent. Changing output paths, filenames, or write logic in `workflow.py` or `settings.py` can affect downstream usage and automation.
-- **Treat deployment and CI files as controlled assets.** Helm and Jenkins files appear to be standardized delivery templates; incorrect changes can break packaging, deployment, or CI/CD flows.
-- **Avoid committing runtime artifacts.** Local caches, compiled Python files, generated reports, and other temporary outputs should be excluded from source control or cleaned regularly.
-  
-## 7. Security & Networking (HTTP / HTTPS)
+- FastAPI + Uvicorn for the HTTP surface.
+- LangChain (>=0.3.x) for workflows, prompts, agents, and chains.
+- `snowflake-connector-python>=3.10.0` and `pandas>=2.0.0` for Snowflake integration and result handling.
+- Bedrock model support for qwen.qwen3-coder-next and gpt-5.5-pro.
 
-- HTTP support is available out of the box.
-- For secure deployments, customers are expected to enable and configure TLS/HTTPS after creating the template repository under Helm charts.
-- While HTTP is supported, we strongly recommend using HTTPS for all production deployments.
+Required environment variables:
+
+- `BEDROCK_AI_API_KEY_SECRET` (for SQL generation and response stages).
+- Any additional provider secrets referenced in `config/stages.yaml` (OpenAI, Anthropic, etc.).
+- `QACOUNTRYAGENTICTOOL_PAT_SECRET` and other `QACOUNTRYAGENTICTOOL_*` variables.
+- `TRACING_BACKEND`, `LANGSMITH_API_KEY_SECRET`, `LANGCHAIN_API_KEY_SECRET`, and `LANGSMITH_PROJECT` for tracing.
+- Standard FastAPI settings like `API_HOST`, `PORT`, and `LOG_LEVEL` from `src/latest_ai_development/config/settings.py`.
+
+## 6. Tracing Behavior
+
+- Enable LangSmith tracing by setting `TRACING_BACKEND=LANGSMITH`. The workflow and every stage emit traces under `tracing.workflow` and `tracing.stages` entries configured in `config/stages.yaml` and validated by `config/validators.py`.
+- LangSmith API keys resolve through `LANGSMITH_API_KEY_SECRET` or `LANGCHAIN_API_KEY_SECRET`; no raw keys are stored in code.
+- Use `LANGSMITH_PROJECT` to group workflow executions. Leave `TRACING_BACKEND` unset or set to `NONE` to disable tracing.
+
+## 7. Validation & Guidance
+
+- Run `python -m py_compile` on changed Python files and parse both YAML configs before releasing changes.
+- Use `skills/template-validator-langchain/scripts/validate_langchain_template.py` for template-specific validation.
+- Documentation reflects the current `ak_country_reference_workflow` stage contract and final `user_friendly_response` output.

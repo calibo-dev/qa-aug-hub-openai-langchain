@@ -8,29 +8,21 @@ from latest_ai_development.llm.model_attempt_logging import (
     get_model_attempts,
     with_model_attempt_logging,
 )
-from latest_ai_development.prompts.prompt_builder import build_reporting_prompt
+from latest_ai_development.prompts.prompt_builder import build_sql_generation_prompt
+
+STAGE_KEY = "sql_generation_agent"
 
 
-def build_reporting_chain():
-    """
-    Build the reporting stage LangChain pipeline.
-
-    Pipeline:
-        Prompt → LLM → Output Parser
-    """
-
-    # Load stage configuration
-    stages_cfg = get_stages_config()
-    stage_cfg = stages_cfg.get("reporting")
+def build_sql_generation_agent_chain():
+    stages_config = get_stages_config()
+    stage_cfg = stages_config.get(STAGE_KEY)
 
     if not stage_cfg:
-        raise ValueError("Missing 'reporting' configuration in stages.yaml")
+        raise ValueError(f"Missing stage configuration: {STAGE_KEY}")
 
-    # Build prompt using hybrid prompt builder
-    prompt = build_reporting_prompt(stage_cfg)
-
+    prompt = build_sql_generation_prompt(stage_cfg)
     model_config = stage_cfg.get("model")
-    primary_attempt, fallback_attempts = get_model_attempts("reporting", model_config)
+    primary_attempt, fallback_attempts = get_model_attempts(STAGE_KEY, model_config)
     attempts = [primary_attempt, *fallback_attempts]
     parser = StrOutputParser()
     chains = [

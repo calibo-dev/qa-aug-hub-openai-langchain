@@ -53,7 +53,7 @@ app = FastAPI(
 
 
 class AskRequest(BaseModel):
-    topic: str
+    user_natural_language_query: str
 
 
 @app.get("/health")
@@ -67,18 +67,18 @@ def health() -> dict[str, str]:
 @app.post("/ask")
 def ask(request: AskRequest) -> dict[str, str]:
     """
-    Execute the research + reporting workflow.
+    Execute the country workflow for ak_country queries.
     """
     flow_run_id = uuid4().hex[:12]
 
     logger.info(
-        "Request started | flow_run_id=%s | topic=%s",
+        "Request started | flow_run_id=%s | query=%s",
         flow_run_id,
-        request.topic,
+        request.user_natural_language_query,
     )
 
     inputs = {
-        "topic": request.topic,
+        "user_natural_language_query": request.user_natural_language_query,
         "current_year": datetime.now().year,
         "knowledge_context": "",
     }
@@ -92,9 +92,9 @@ def ask(request: AskRequest) -> dict[str, str]:
             result = workflow.kickoff(inputs)
     except Exception as exc:
         logger.exception(
-            "Request failed | flow_run_id=%s | topic=%s",
+            "Request failed | flow_run_id=%s | query=%s",
             flow_run_id,
-            request.topic,
+            request.user_natural_language_query,
         )
         raise HTTPException(
             status_code=500,
@@ -102,14 +102,13 @@ def ask(request: AskRequest) -> dict[str, str]:
         ) from exc
 
     logger.info(
-        "Request completed | flow_run_id=%s | topic=%s",
+        "Request completed | flow_run_id=%s | query=%s",
         flow_run_id,
-        request.topic,
+        request.user_natural_language_query,
     )
 
     return {
-        "topic": result.get("topic"),
-        "report": result.get("report"),
+        "user_friendly_response": result.get("user_friendly_response"),
     }
 
 

@@ -1,37 +1,52 @@
 from __future__ import annotations
 
-from typing import Any
+import logging
+from typing import Any, Iterable
 
 from langchain.agents import create_agent
+from langchain_core.tools import BaseTool
 
-from latest_ai_development.config.settings import get_stages_config
 from latest_ai_development.llm.llm_factory import get_fallback_llms, get_llm
 from latest_ai_development.llm.model_attempt_logging import (
     LoggedModelFallbackMiddleware,
     ModelAttemptLoggingMiddleware,
     get_model_attempts,
 )
-from latest_ai_development.prompts.prompt_builder import build_research_system_prompt
 from latest_ai_development.tools.tool_registry import get_tools
 
+logger = logging.getLogger(__name__)
 
-def build_research_agent():
-    """
-    Build the research stage agent loop.
 
-    The agent lets the model decide when to call registered tools and stops
-    when the model produces a final research note response.
-    """
-    stages_config = get_stages_config()
-    stage_cfg = stages_config.get("research")
+def _filter_tools(
+    tools: Iterable[BaseTool],
+    allowed_names: list[str] | None,
+) -> list[BaseTool]:
+    tool_list = list(tools)
+    if not allowed_names:
+        return tool_list
 
+    allowed_set = {name.strip() for name in allowed_names if name and name.strip()}
+    if not allowed_set:
+        return tool_list
+
+    filtered = [tool for tool in tool_list if (getattr(tool, "name", None) or "").strip() in allowed_set]
+    if not filtered:
+        tool_names = ", ".join(sorted(allowed_set))
+        raise ValueError(f"No registered tools match allowed_names: {tool_names}")
+    return filtered
+
+
+def build_agent_from_config(stage_key: str, stage_cfg: dict[str, Any], system_prompt: str) -> Any:
     if not stage_cfg:
-        raise ValueError("Missing 'research' configuration in stages.yaml")
+        raise ValueError(f"Missing stage configuration for '{stage_key}'")
 
-    tools = get_tools() if stage_cfg.get("use_tools", True) else []
-    system_prompt = build_research_system_prompt(stage_cfg)
-    model_config = stage_cfg.get("model")
-    primary_attempt, fallback_attempts = get_model_attempts("research", model_config)
+    if not stage_cfg.get("use_tools", False):
+        tools: list[BaseTool] = []
+    else:
+        tools = _filter_tools(get_tools(), stage_cfg.get("tools"))
+
+    model_config = stage_cfg.get("model") or {}
+    primary_attempt, fallback_attempts = get_model_attempts(stage_key, model_config)
     primary_llm = get_llm(model_config, section="primary")
     fallback_llms = get_fallback_llms(model_config)
 
@@ -53,16 +68,11 @@ def build_research_agent():
         tools=tools,
         system_prompt=system_prompt,
         middleware=middleware,
-        name="research_agent",
+        name=stage_key,
     )
 
 
 def extract_final_message_text(result: dict[str, Any]) -> str:
-    """
-    Extract plain text from a LangChain agent result.
-
-    Supports string message content and provider-standard content blocks.
-    """
     messages = result.get("messages") or []
     if not messages:
         return ""

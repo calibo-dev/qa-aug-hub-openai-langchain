@@ -140,21 +140,21 @@ class LatestAiDevelopmentWorkflow:
             )
 
         if self.workflow_config.get("execution", {}).get("save_output", False):
-            report = context.get("report")
-            if report:
+            final_output = context.get("user_friendly_response")
+            if final_output:
                 self.settings.output_dir_path.mkdir(parents=True, exist_ok=True)
                 self.settings.report_output_path.write_text(
-                    str(report),
+                    str(final_output),
                     encoding="utf-8",
                 )
                 logger.info(
-                    "Report saved | flow_run_id=%s | output_path=%s",
+                    "Final output saved | flow_run_id=%s | output_path=%s",
                     flow_run_id,
                     self.settings.report_output_path,
                 )
             else:
                 logger.warning(
-                    "Report save skipped because no report was produced | flow_run_id=%s",
+                    "Final output save skipped because no user_friendly_response was produced | flow_run_id=%s",
                     flow_run_id,
                 )
 
