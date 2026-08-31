@@ -11,27 +11,23 @@ from latest_ai_development.llm.model_attempt_logging import (
     ModelAttemptLoggingMiddleware,
     get_model_attempts,
 )
-from latest_ai_development.prompts.prompt_builder import build_research_system_prompt
+from latest_ai_development.prompts.prompt_builder import build_stage_system_prompt
 from latest_ai_development.tools.tool_registry import get_tools
 
 
-def build_research_agent():
-    """
-    Build the research stage agent loop.
+def build_query_execution_agent() -> Any:
+    """Build the query execution agent with QaCountryAgenticTool."""
 
-    The agent lets the model decide when to call registered tools and stops
-    when the model produces a final research note response.
-    """
     stages_config = get_stages_config()
-    stage_cfg = stages_config.get("research")
-
+    stage_cfg = stages_config.get("query_execution_agent")
     if not stage_cfg:
-        raise ValueError("Missing 'research' configuration in stages.yaml")
+        raise ValueError("Missing 'query_execution_agent' configuration in stages.yaml")
 
-    tools = get_tools() if stage_cfg.get("use_tools", True) else []
-    system_prompt = build_research_system_prompt(stage_cfg)
-    model_config = stage_cfg.get("model")
-    primary_attempt, fallback_attempts = get_model_attempts("research", model_config)
+    tools = get_tools(stage_name="query_execution_agent")
+    system_prompt = build_stage_system_prompt(stage_cfg)
+    model_config = stage_cfg.get("model") or {}
+
+    primary_attempt, fallback_attempts = get_model_attempts("query_execution_agent", model_config)
     primary_llm = get_llm(model_config, section="primary")
     fallback_llms = get_fallback_llms(model_config)
 
@@ -53,16 +49,13 @@ def build_research_agent():
         tools=tools,
         system_prompt=system_prompt,
         middleware=middleware,
-        name="research_agent",
+        name="query_execution_agent",
     )
 
 
 def extract_final_message_text(result: dict[str, Any]) -> str:
-    """
-    Extract plain text from a LangChain agent result.
+    """Extract text from the final LangChain agent result."""
 
-    Supports string message content and provider-standard content blocks.
-    """
     messages = result.get("messages") or []
     if not messages:
         return ""
@@ -91,11 +84,8 @@ def _content_blocks_to_text(blocks: list[Any]) -> str:
 def _content_to_text(content: Any) -> str:
     if isinstance(content, str):
         return content
-
     if isinstance(content, list):
         return _content_blocks_to_text(content)
-
     if content is None:
         return ""
-
     return str(content)

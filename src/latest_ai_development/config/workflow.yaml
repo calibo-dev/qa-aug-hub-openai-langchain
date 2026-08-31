@@ -1,13 +1,15 @@
-name: latest_ai_development_workflow
-description: Sequential research and reporting workflow
+name: country_reference_query_workflow
+description: Multi-agent pipeline for country and geographic reference queries
+tags:
+  - country
+  - reference
 
-stages: 
-  - research
-  - reporting
+stages:
+  - metadata_retrieval_agent
+  - sql_generation_agent
+  - query_execution_agent
+  - response_generation_agent
 
 execution:
   mode: sequential
   save_output: false
-
-output:
-  file: report.md

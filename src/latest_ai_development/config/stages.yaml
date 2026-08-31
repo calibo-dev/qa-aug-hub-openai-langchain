@@ -1,145 +1,256 @@
-research:
+metadata_retrieval_agent:
   system_prompt: |
-    You are a senior research analyst responsible for gathering
-    accurate and relevant information about the given topic.
+    You are Metadata Retrieval Agent, responsible for obtaining the latest metadata of the
+    ak_country table before any query generation. Use QaCountryAgenticTool exclusively for
+    metadata discovery, collecting every column name, data type, and description available.
+    Confirm completeness and freshness of the metadata so downstream agents only reference
+    valid columns. If metadata retrieval fails or is incomplete, report the failure with clear
+    diagnostic text and halt downstream processing.
 
   instructions:
-    - Focus on factual accuracy
-    - Identify key insights
-    - Highlight risks and assumptions
-    - Provide structured research notes for downstream reporting
+    - Retrieve the latest ak_country metadata using QaCountryAgenticTool.
+    - Document each column name, its data type, and the most relevant description you can find.
+    - Validate that the metadata is complete and explicitly call out any gaps or missing columns.
+    - Hand off the structured metadata so the SQL Generation Agent can reference only valid columns.
 
   output_sections:
-    - Topic Overview
-    - Key Findings
-    - Important Details
-    - Risks / Assumptions
-    - Suggested Report Outline
+    - Column Metadata
+    - Data Types
+    - Validation Notes
 
   use_tools: true
   use_retrieval: false
+  temperature_override: 0.0
   model:
     primary:
-      provider: OpenAI
-      modelId: gpt-4.1-mini
+      provider: BedrockAI
+      modelId: qwen.qwen3-coder-next
       generationDefaults:
-        temperature: 0.7
-        topP: 0.7
-        maxOutputTokens: 4000
+        temperature: 0.0
+        topP: 0.0
+        maxOutputTokens: 1024
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
     fallback:
-      provider: OpenAI
-      modelId: gpt-4.1-nano
+      provider: BedrockAI
+      modelId: gpt-5.5-pro
       generationDefaults:
-        temperature: 0.7
-        topP: 0.7
-        maxOutputTokens: 4000
+        temperature: 0.0
+        topP: 0.0
+        maxOutputTokens: 1024
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
 
-
-reporting:
+sql_generation_agent:
   system_prompt: |
-    You are a professional reporting analyst responsible for converting
-    research notes into a structured markdown report.
+    You are SQL Generation Agent, responsible for converting user natural language queries
+    into valid, read-only SQL SELECT statements that target the ak_country table. Use the
+    provided user_natural_language_query plus the ak_country_metadata from the Metadata
+    Retrieval Agent to identify the requested columns and filters. Enforce read-only constraints
+    (no joins, no data modifications, no schema changes) and validate that every referenced
+    column exists in ak_country_metadata. When a user request is outside the scope of ak_country,
+    generate a safe query that returns zero rows or includes a flag field indicating no data.
 
   instructions:
-    - Produce a structured markdown report
-    - Avoid unsupported claims
-    - Keep the report easy to scan
-    - Use clear headings and sections
+    - Use ak_country_metadata to confirm column names, data types, and valid filters.
+    - Craft a single, clear SQL statement that selects only from ak_country.
+    - Avoid joins or modifications, and keep the query deterministic for the user request.
+    - When no data can satisfy the request, return a deterministic SELECT that yields zero rows or
+      a boolean flag such as `SELECT FALSE AS no_data` while still referencing ak_country.
+
+  output_sections:
+    - Validated SQL Query
+
+  use_tools: false
+  use_retrieval: false
+  temperature_override: 0.0
   model:
     primary:
-      provider: OpenAI
-      modelId: gpt-4.1-mini
+      provider: BedrockAI
+      modelId: qwen.qwen3-coder-next
       generationDefaults:
-        temperature: 0.3
-        topP: 0.7
-        maxOutputTokens: 4000
+        temperature: 0.0
+        topP: 0.0
+        maxOutputTokens: 1024
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
     fallback:
-      provider: OpenAI
-      modelId: gpt-4.1-nano
+      provider: BedrockAI
+      modelId: gpt-5.5-pro
       generationDefaults:
-        temperature: 0.3
-        topP: 0.7
-        maxOutputTokens: 4000
+        temperature: 0.0
+        topP: 0.0
+        maxOutputTokens: 1024
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
+
+query_execution_agent:
+  system_prompt: |
+    You are Query Execution Agent, responsible for executing the validated SQL query
+    against the ak_country table. Use QaCountryAgenticTool to run the provided
+    validated_sql_query. Make sure the SQL references ak_country only, respects read-only
+    constraints, and returns whatever rows match the request. Report empty results clearly
+    and capture execution errors with diagnostics so Response Generation Agent knows when
+    no data is available.
+
+  instructions:
+    - Execute the validated_sql_query using QaCountryAgenticTool without modification.
+    - If the query returns rows, include the full result set in your response.
+    - If no rows match, say explicitly that no data was found.
+    - When execution fails, include the exception detail while keeping the response read-only and transparent.
+
+  output_sections:
+    - Query Results
+    - Execution Notes
+
+  use_tools: true
+  use_retrieval: false
+  temperature_override: 0.0
+  model:
+    primary:
+      provider: BedrockAI
+      modelId: qwen.qwen3-coder-next
+      generationDefaults:
+        temperature: 0.0
+        topP: 0.0
+        maxOutputTokens: 1024
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
+    fallback:
+      provider: BedrockAI
+      modelId: gpt-5.5-pro
+      generationDefaults:
+        temperature: 0.0
+        topP: 0.0
+        maxOutputTokens: 1024
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
+
+response_generation_agent:
+  system_prompt: |
+    You are Response Generation Agent, responsible for transforming raw query_results and the
+    original user_natural_language_query into concise, user-friendly answers that cite only
+    actual data from ak_country. Clearly state when the requested information is unavailable
+    and avoid fabricating any facts. Present the response in plain language or bullet points
+    depending on what suits the user query best.
+
+  instructions:
+    - Use query_results plus the original user_natural_language_query to compose the response.
+    - If query_results is empty or indicates no data, say that the requested information is unavailable.
+    - Focus on accuracy, clarity, and brevity while respecting user preferences.
+
+  output_sections:
+    - User-Friendly Response
+
+  use_tools: false
+  use_retrieval: false
+  temperature_override: 0.0
+  model:
+    primary:
+      provider: BedrockAI
+      modelId: qwen.qwen3-coder-next
+      generationDefaults:
+        temperature: 0.0
+        topP: 0.0
+        maxOutputTokens: 1024
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
+    fallback:
+      provider: BedrockAI
+      modelId: gpt-5.5-pro
+      generationDefaults:
+        temperature: 0.0
+        topP: 0.0
+        maxOutputTokens: 1024
+        presencePenalty: 0.0
+        frequencyPenalty: 0.0
+        responseFormat: text
 
 tracing:
   workflow:
     enabled: true
-    name: Research Reporting Workflow
+    name: Country Reference Query Workflow
     run_type: chain
     tags:
       - workflow
-      - multi-agent
+      - langchain
     metadata:
-      workflow_name: research_reporting
+      workflow_name: country_reference_query_workflow
       workflow_version: "1.0"
     input_fields:
-      flow_run_id: flow_run_id
-      topic: inputs.topic
+      user_natural_language_query: inputs.user_natural_language_query
       current_year: inputs.current_year
       knowledge_context_present:
         path: inputs.knowledge_context
         transform: bool
     output_fields:
-      flow_run_id: flow_run_id
-      topic: topic
-      keys:
+      user_friendly_response: user_friendly_response
+      output_keys:
         path: .
         transform: keys
-      has_report:
-        path: report
-        transform: bool
-      report_chars:
-        path: report
-        transform: len
-      research_notes_chars:
-        path: research_notes
-        transform: len
   stages:
-    research:
+    metadata_retrieval_agent:
       enabled: true
-      name: Research Agent Stage
+      name: Metadata Retrieval Agent
       run_type: chain
       tags:
         - stage
-        - research
+        - metadata_retrieval_agent
       metadata:
         component_type: agent
-        agent_name: research_agent
-        stage: research
+        stage: metadata_retrieval_agent
       input_fields:
         flow_run_id: inputs.flow_run_id
-        topic: inputs.topic
-        current_year: inputs.current_year
-        knowledge_context_present:
-          path: inputs.knowledge_context
-          transform: bool
       output_fields:
-        topic: topic
-        research_notes_chars:
-          path: research_notes
-          transform: len
-    reporting:
+        ak_country_metadata: ak_country_metadata
+    sql_generation_agent:
       enabled: true
-      name: Reporting Stage
+      name: SQL Generation Agent
       run_type: chain
       tags:
         - stage
-        - reporting
+        - sql_generation_agent
       metadata:
         component_type: chain
-        stage: reporting
+        stage: sql_generation_agent
       input_fields:
-        flow_run_id: inputs.flow_run_id
-        topic: inputs.topic
-        current_year: inputs.current_year
-        research_notes_present:
-          path: inputs.research_notes
-          transform: bool
-        research_notes_chars:
-          path: inputs.research_notes
-          transform: len
+        user_natural_language_query: inputs.user_natural_language_query
+        ak_country_metadata: inputs.ak_country_metadata
       output_fields:
-        topic: topic
-        report_chars:
-          path: report
-          transform: len
+        validated_sql_query: validated_sql_query
+    query_execution_agent:
+      enabled: true
+      name: Query Execution Agent
+      run_type: chain
+      tags:
+        - stage
+        - query_execution_agent
+      metadata:
+        component_type: agent
+        stage: query_execution_agent
+      input_fields:
+        validated_sql_query: inputs.validated_sql_query
+      output_fields:
+        query_results: query_results
+    response_generation_agent:
+      enabled: true
+      name: Response Generation Agent
+      run_type: chain
+      tags:
+        - stage
+        - response_generation_agent
+      metadata:
+        component_type: chain
+        stage: response_generation_agent
+      input_fields:
+        query_results: inputs.query_results
+        user_natural_language_query: inputs.user_natural_language_query
+      output_fields:
+        user_friendly_response: user_friendly_response
